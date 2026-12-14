@@ -195,7 +195,7 @@ function proxAviso(){
   avisoAtivo=true;el.textContent=filaAvisos.shift();el.classList.remove('off');
   setTimeout(()=>{el.classList.add('off');setTimeout(proxAviso,300)},2200);
 }
-function ganhar(n,txt){carteira.moedas+=n;guardarCarteira();avisar(txt);[784,988,1319].forEach((f,k)=>nota(f,.2,'sine',0,.05,.05+k*.1))}
+function ganhar(n,txt){carteira.moedas+=n;guardarCarteira();avisar(txt);somMissao()}
 
 const MISSOES=[
   {id:'numa',texto:n=>'Passa '+n+' torres numa só partida',alvos:[5,10,15,20,30,40],premios:[2,4,6,9,12,18]},
@@ -299,27 +299,42 @@ function audio(){
   if(ac.state==='suspended')ac.resume();
   return ac;
 }
-// nota com ataque suave; atraso em segundos
-function nota(f,d,tipo,f2,vol=.1,atraso=0){
+// saída geral: compressor (vários sons juntos não estalam) e um eco curto opcional
+let mestre,ecoIn;
+function saida(){
+  const a=audio();
+  if(!mestre){
+    mestre=a.createDynamicsCompressor();mestre.threshold.value=-14;mestre.ratio.value=4;mestre.connect(a.destination);
+    ecoIn=a.createDelay(1);ecoIn.delayTime.value=.17;
+    const fb=a.createGain(),wet=a.createGain();fb.gain.value=.28;wet.gain.value=.3;
+    ecoIn.connect(fb);fb.connect(ecoIn);ecoIn.connect(wet);wet.connect(mestre);
+  }
+  return mestre;
+}
+// nota de f a f2; atraso em segundos; o: {vib (Hz de vibrato), eco, ataque}
+function nota(f,d,tipo,f2,vol=.1,atraso=0,o={}){
   if(!som_on)return;
   try{
-    const a=audio(),o=a.createOscillator(),g=a.createGain(),n=a.currentTime+atraso;
-    o.type=tipo;o.frequency.setValueAtTime(f,n);
-    if(f2)o.frequency.exponentialRampToValueAtTime(f2,n+d);
-    g.gain.setValueAtTime(.001,n);g.gain.exponentialRampToValueAtTime(vol,n+.01);g.gain.exponentialRampToValueAtTime(.001,n+d);
-    o.connect(g);g.connect(a.destination);o.start(n);o.stop(n+d);
+    const a=audio(),dest=saida(),os=a.createOscillator(),g=a.createGain(),n=a.currentTime+atraso;
+    os.type=tipo;os.frequency.setValueAtTime(f,n);
+    if(f2)os.frequency.exponentialRampToValueAtTime(f2,n+d);
+    if(o.vib){const l=a.createOscillator(),lg=a.createGain();l.frequency.value=o.vib;lg.gain.value=f*.04;l.connect(lg);lg.connect(os.frequency);l.start(n);l.stop(n+d)}
+    g.gain.setValueAtTime(.0001,n);g.gain.exponentialRampToValueAtTime(vol,n+(o.ataque||.008));g.gain.exponentialRampToValueAtTime(.0001,n+d);
+    os.connect(g);g.connect(dest);if(o.eco)g.connect(ecoIn);
+    os.start(n);os.stop(n+d+.02);
   }catch(e){}
 }
-// ruído filtrado, para o queimador do balão e para o embate
-function ruido(d,f,f2,vol){
+// ruído filtrado; o: {tipo de filtro, q, ataque}
+function ruido(d,f,f2,vol,o={}){
   if(!som_on)return;
   try{
-    const a=audio(),n=a.currentTime,buf=a.createBuffer(1,Math.ceil(a.sampleRate*d),a.sampleRate),c=buf.getChannelData(0);
+    const a=audio(),dest=saida(),n=a.currentTime,buf=a.createBuffer(1,Math.ceil(a.sampleRate*d),a.sampleRate),c=buf.getChannelData(0);
     for(let i=0;i<c.length;i++)c[i]=Math.random()*2-1;
     const s=a.createBufferSource(),fl=a.createBiquadFilter(),g=a.createGain();
-    s.buffer=buf;fl.type='lowpass';fl.frequency.setValueAtTime(f,n);fl.frequency.exponentialRampToValueAtTime(f2,n+d);
-    g.gain.setValueAtTime(.001,n);g.gain.exponentialRampToValueAtTime(vol,n+.02);g.gain.exponentialRampToValueAtTime(.001,n+d);
-    s.connect(fl);fl.connect(g);g.connect(a.destination);s.start(n);
+    s.buffer=buf;fl.type=o.tipo||'lowpass';if(o.q)fl.Q.value=o.q;
+    fl.frequency.setValueAtTime(f,n);fl.frequency.exponentialRampToValueAtTime(f2,n+d);
+    g.gain.setValueAtTime(.0001,n);g.gain.exponentialRampToValueAtTime(vol,n+(o.ataque||.005));g.gain.exponentialRampToValueAtTime(.0001,n+d);
+    s.connect(fl);fl.connect(g);g.connect(dest);s.start(n);
   }catch(e){}
 }
 let bufSubir;
@@ -337,13 +352,54 @@ function somSubir(){
     s.buffer=bufSubir;f.type='bandpass';f.Q.value=.8;
     f.frequency.setValueAtTime(1100,n);f.frequency.linearRampToValueAtTime(1700,n+.1);f.frequency.linearRampToValueAtTime(900,n+d);
     g.gain.setValueAtTime(.001,n);g.gain.linearRampToValueAtTime(.0175,n+.08);g.gain.linearRampToValueAtTime(0,n+d);
-    s.connect(f);f.connect(g);g.connect(a.destination);s.start(n);
+    s.connect(f);f.connect(g);g.connect(saida());s.start(n);
   }catch(e){}
 }
-const somPonto=()=>{nota(523,.18,'sine',0,.045);nota(659,.3,'sine',0,.035,.06)};
-const somEmbate=()=>{ruido(.35,1800,100,.35);nota(160,.35,'triangle',45,.25);nota(523,.18,'square',392,.04,.35);nota(330,.4,'square',220,.04,.53)};
-const somRecorde=()=>[523,659,784,1047].forEach((f,k)=>nota(f,.25,'triangle',0,.12,.8+k*.12));
-const somClique=()=>nota(700,.07,'sine',900,.1);
+const sino=(f,vol,atraso=0)=>{nota(f,.6,'sine',0,vol,atraso,{eco:1});nota(f*2.76,.25,'sine',0,vol*.25,atraso);nota(f*2,.35,'triangle',0,vol*.2,atraso)};
+const ESCALA=[1047,1175,1319,1568,1760];
+function somPonto(){
+  if(pontos%10===0){[1047,1319,1568,2093].forEach((f,k)=>sino(f,.05,k*.06));return}
+  sino(ESCALA[pontos%5],.05);
+}
+let comboMoeda=0,ultMoeda=-9;
+function somMoeda(){ // moedas seguidas sobem de tom
+  comboMoeda=t-ultMoeda<.5?Math.min(comboMoeda+1,8):0;ultMoeda=t;const k=2**(comboMoeda/6);
+  nota(988*k,.08,'square',0,.025);nota(1319*k,.3,'square',0,.025,.07,{eco:1});nota(1319*k,.3,'triangle',0,.05,.07);
+}
+function somEmbate(triste){
+  ruido(.09,9000,3000,.45,{tipo:'highpass'});
+  nota(150,.3,'sine',40,.3);
+  nota(1100,.7,'triangle',180,.06,.08,{vib:22});
+  if(triste)[[392,.32],[370,.32],[349,.8]].forEach(([f,d],k)=>nota(f,d,'triangle',0,.07,.8+k*.3,{vib:5}));
+}
+function somRecorde(){
+  [523,659,784].forEach((f,k)=>{nota(f,.18,'square',0,.03,.7+k*.11);nota(f,.18,'triangle',0,.07,.7+k*.11)});
+  for(const f of [1047,1319,1568])nota(f,.9,'triangle',0,.05,1.03,{eco:1,vib:6});
+  sino(2093,.04,1.03);
+}
+const somClique=()=>nota(1000,.05,'sine',1400,.09);
+const somCompra=()=>{ruido(.06,6000,4000,.12,{tipo:'highpass'});nota(1568,.12,'square',0,.03,.03);nota(2093,.4,'triangle',0,.07,.1,{eco:1})};
+function somPoder(tipo){
+  if(tipo==='escudo')[523,659,784,1047,1319].forEach((f,k)=>nota(f,.25,'triangle',0,.06,k*.05,{eco:1}));
+  else if(tipo==='iman'){nota(300,.45,'square',600,.03,0,{vib:14});nota(600,.45,'sine',1200,.05,0,{vib:14})}
+  else{nota(1200,.8,'sine',300,.07,0,{vib:4});nota(600,.8,'triangle',150,.04,0,{vib:4})}
+}
+function somEscudo(){
+  ruido(.25,7000,2000,.25,{tipo:'highpass'});nota(220,.25,'sine',90,.15);
+  [2637,3136,3520].forEach((f,k)=>nota(f*(.95+Math.random()*.1),.2,'sine',0,.04,k*.04,{eco:1}));
+}
+const somVento=()=>ruido(2.2,350,900,.08,{tipo:'bandpass',q:1.2,ataque:.6});
+function somContinuar(){nota(300,.5,'sine',1200,.07,0,{eco:1});for(const f of [523,659,784])nota(f,.5,'triangle',0,.05,.45,{eco:1})}
+const somMedalha=a=>{sino(1319,.06,a);sino(1976,.04,a+.12)};
+const somMissao=()=>[784,988,1319].forEach((f,k)=>sino(f,.045,.05+k*.1));
+const somTique=(f=784)=>nota(f,.12,'triangle',0,.07);
+function somAve(){ // canto do pássaro de cada cenário, quando aparece o aviso
+  const tm=carteira.cenario;
+  if(tm==='floresta'){nota(900,.12,'sawtooth',1500,.045,0,{vib:40});nota(1300,.15,'sawtooth',800,.045,.14,{vib:40})}
+  else if(tm==='deserto'){nota(2200,.5,'sawtooth',1300,.04,0,{vib:9});ruido(.45,3000,2000,.12,{tipo:'bandpass',q:3})}
+  else if(tm==='neve'){nota(420,.3,'sine',380,.08,0,{ataque:.08});nota(400,.45,'sine',350,.08,.38,{ataque:.08})}
+  else{nota(330,.18,'sine',300,.07,0,{vib:18,ataque:.04});nota(360,.3,'sine',310,.07,.22,{vib:18,ataque:.04})}
+}
 
 // música de fundo: acordes Dó-Lám-Fá-Sol com um arpejo suave
 let musGanho,musT=0,musPasso=0;
@@ -358,7 +414,7 @@ function musica(){
   if(!gesto||!mus_on)return;
   try{
     const a=audio();if(a.state!=='running')return;
-    if(!musGanho){musGanho=a.createGain();musGanho.connect(a.destination)}
+    if(!musGanho){musGanho=a.createGain();musGanho.connect(saida())}
     if(musT<a.currentTime+.02)musT=a.currentTime+.05;
     while(musT<a.currentTime+.5){
       const c=ACORDES[Math.floor(musPasso/8)%4],k=musPasso%8;
@@ -396,7 +452,7 @@ function loja(){
     b.disabled=usa||(!tem&&carteira.moedas<a.preco);
     b.onclick=()=>{
       if(!tem){carteira.moedas-=a.preco;carteira.tem.push(a.id)}
-      carteira[a.tipo]=a.id;guardarCarteira();somClique();conquistas();loja();
+      carteira[a.tipo]=a.id;guardarCarteira();if(!tem)somCompra();conquistas();loja();
     };
     div.append(c,b);$('artigos').append(div);
   }
@@ -511,7 +567,7 @@ for(const b of document.querySelectorAll('.voltar'))b.onclick=()=>painel('menu')
 // gx,gy: posição do toque em coordenadas do jogo (só vêm do ecrã tátil/rato)
 function tocar(gx,gy){
   if(estado==='menu')return;
-  if(pausado){if(contagem<=0)contagem=3;return}
+  if(pausado){if(contagem<=0){contagem=3;somTique()}return}
   if(estado==='oferta'){
     if(gx===undefined||t-fim<.5)return;
     if(gx>=95&&gx<=305&&gy>=372&&gy<=428)continuar();else if(t-fim>1)acabar();
@@ -548,7 +604,7 @@ function estilhacos(){
   }
 }
 function perder(){
-  somEmbate();tremor=.35;estilhacos();escudo=false;fim=t;
+  somEmbate(pontos<=recorde);tremor=.35;estilhacos();escudo=false;fim=t;
   if(vib_on)try{navigator.vibrate&&navigator.vibrate([60,40,120])}catch(e){}
   if(!continuou&&pontos>=3&&carteira.moedas>=CUSTO){estado='oferta';ofertaAte=t+5}
   else acabar();
@@ -558,7 +614,7 @@ function acabar(){
   estado='fim';fim=t;
   avancar('jogos',1);
   const med=medalha(pontos);
-  if(med){carteira.moedas+=med.bonus;guardarCarteira();nota(1319,.2,'sine',0,.05,.5);avancar('medalha',1)}
+  if(med){carteira.moedas+=med.bonus;guardarCarteira();somMedalha(.5);avancar('medalha',1)}
   stats.partidas++;if(med)stats[med.nome.toLowerCase()]++;
   const h=new Date().getHours();if(h>=22||h<6)stats.noite=1;
   registarDia();
@@ -583,20 +639,20 @@ function continuar(){
   carteira.moedas-=CUSTO;guardarCarteira();continuou=true;
   torres=torres.filter(p=>p.ok||p.x>BX+230);aves=[];vento=null;ventoT=4;
   y=H*.45;v=0;estado='inicio';parts=[];
-  [523,659,784].forEach((f,k)=>nota(f,.18,'triangle',0,.08,k*.08));
+  somContinuar();
 }
 // escudo ou invencibilidade: devolve true se o embate não conta
 function salvar(){
   if(t<invul)return true;
   if(!escudo)return false;
   escudo=false;invul=t+1.2;stats.escudos++;avancar('escudo',1);
-  ruido(.3,3000,500,.15);nota(880,.3,'triangle',440,.08);tremor=.15;
+  somEscudo();tremor=.15;
   for(let i=0;i<16;i++){const a=i/16*6.283;parts.push({x:BX+Math.cos(a)*30,y:y+6+Math.sin(a)*30,vx:Math.cos(a)*120,vy:Math.sin(a)*120,g:0,l:.4,r:3,c:'#8fd3ff'})}
   return true;
 }
 function apanharMoeda(mx,my){
   carteira.moedas++;stats.moedas++;guardarCarteira();avancar('moedas',1);
-  nota(1175+Math.random()*150,.15,'sine',0,.05);
+  somMoeda();
   for(let i=0;i<7;i++){const a=i/7*6.283;parts.push({x:mx,y:my,vx:Math.cos(a)*90,vy:Math.sin(a)*90,g:0,l:.35,r:2.2,c:'#fff3a0'})}
   parts.push({x:mx,y:my-12,vx:0,vy:-70,g:0,l:.8,r:18,txt:'+1',c:'#ffd23f'});
 }
@@ -606,7 +662,7 @@ function apanharPoder(tipo,px,py){
   if(tipo==='escudo')escudo=true;
   if(tipo==='iman')imanAte=t+6;
   if(tipo==='lento')lentoAte=t+4;
-  nota(660,.12,'triangle',0,.08);nota(990,.25,'triangle',0,.08,.08);
+  somPoder(tipo);
   for(let i=0;i<12;i++){const a=i/12*6.283;parts.push({x:px,y:py,vx:Math.cos(a)*140,vy:Math.sin(a)*140,g:0,l:.4,r:3,c:COR_PODER[tipo]})}
   parts.push({x:BX+40,y:y-40,vx:0,vy:-50,g:0,l:1,r:20,txt:NOME_PODER[tipo],c:'#fff'});
 }
@@ -624,7 +680,7 @@ function gerar(vel,abertura){
     nova.c=nova.solo==='cima'?e+abertura/2:e-abertura/2;
     if(rnd()<.55){
       const ya=nova.solo==='cima'?e+50+rnd()*(CHAO-100-e):50+rnd()*(e-100);
-      aves.push({x:W+200,y:ya,ph:rnd()*6});
+      aves.push({x:W+200,y:ya,ph:rnd()*6});somAve();
     }
   }
   if(!demo){
@@ -650,7 +706,7 @@ function demo(dt){
 }
 
 function atualizar(dt){
-  if(pausado){if(contagem>0){contagem-=dt;if(contagem<=0){pausado=false;contagem=0}}return}
+  if(pausado){if(contagem>0){const c0=Math.ceil(contagem);contagem-=dt;if(contagem<=0){pausado=false;contagem=0;somTique(1047)}else if(Math.ceil(contagem)!==c0)somTique()}return}
   if(t<lentoAte)dt*=.6;
   t+=dt;
   if(estado==='jogo')stats.tempo+=dt;
@@ -682,7 +738,7 @@ function atualizar(dt){
   if(pontos>=30){
     if(!vento){ventoT-=dt;if(ventoT<=0)vento={fase:'aviso',dir:Math.random()<.5?-1:1,ate:t+1.3}}
     else if(t>vento.ate){
-      if(vento.fase==='aviso'){vento.fase='ativo';vento.ate=t+2.2;ruido(2.2,900,250,.08)}
+      if(vento.fase==='aviso'){vento.fase='ativo';vento.ate=t+2.2;somVento()}
       else{vento=null;ventoT=5+Math.random()*5}
     }
   }
