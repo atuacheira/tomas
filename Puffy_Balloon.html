@@ -1082,15 +1082,34 @@ function ave(a){
     x.font='800 18px system-ui,sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillStyle='#fff';x.fillText('!',W-20,yy+1);
     return;
   }
-  const f=Math.sin(t*16+a.ph);
-  x.save();x.translate(a.x,a.y);
-  x.fillStyle='#2b2f4a';x.beginPath();x.ellipse(0,0,13,8,0,0,7);x.fill();
-  x.beginPath();x.moveTo(10,-1);x.lineTo(19,-5);x.lineTo(17,3);x.fill();
-  x.fillStyle='#ffb347';x.beginPath();x.moveTo(-12,-1);x.lineTo(-21,2);x.lineTo(-12,4);x.fill();
-  x.fillStyle='#4a5080';x.beginPath();x.moveTo(-2,-2);x.lineTo(8,-4-14*f);x.lineTo(12,-2);x.fill();
-  circulo(-6,-3,2.5,'#fff');circulo(-6.8,-3,1.2,'#1d2340');
+  const f=Math.sin(t*16+a.ph),tema=carteira.cenario,c=AVES[tema]||AVES.cidade;
+  x.save();x.translate(a.x,a.y);x.lineCap='round';x.lineJoin='round';
+  if(tema==='floresta'){x.beginPath();x.moveTo(10,1);x.lineTo(25,3);x.lineTo(21,7);x.closePath();pinta('#3b8fe8')}
+  x.beginPath();x.moveTo(9,-1);x.lineTo(20,-6);x.lineTo(18,4);x.closePath();pinta(c.cauda);
+  x.beginPath();x.ellipse(0,0,13,8,0,0,7);pinta(c.corpo);
+  x.globalAlpha=.35;x.fillStyle='#fff';x.beginPath();x.ellipse(-2,3.5,8,3.5,0,0,7);x.fill();x.globalAlpha=1;
+  let ex=-7,ey=-3;
+  if(tema==='floresta'){bola(-10,-2,5.5,'#e8483f',1);circulo(-11,1,2,'#ffd23f');ex=-10;ey=-3.5;
+    x.beginPath();x.moveTo(-14,-4);x.quadraticCurveTo(-21,-4,-19.5,3);x.quadraticCurveTo(-17,0,-14.5,1);x.closePath();pinta('#ffd23f',1)}
+  else if(tema==='deserto'){x.beginPath();x.ellipse(-6,-1,4.5,6.5,0,0,7);pinta('#f0e6d6',1);bola(-12,-4,4.5,'#e8b0a0',1);ex=-12;ey=-5;
+    x.beginPath();x.moveTo(-15.5,-6);x.quadraticCurveTo(-22,-6,-21,0);x.lineTo(-16,-2.5);x.closePath();pinta('#9aa5b5',1)}
+  else if(tema==='neve'){for(const[a2,b2]of[[3,-4],[7,1],[-1,4],[5,4.5],[9,-3]])ret(a2,b2,2.4,1.2,'#3a3f4f');
+    x.beginPath();x.moveTo(-12.5,-1);x.lineTo(-16.5,.8);x.lineTo(-12.5,2.4);x.closePath();pinta('#3a3f4f',.8)}
+  else{x.globalAlpha=.8;circulo(-8,2,3.5,'#4fae8a');circulo(-6,4,2.5,'#9a6ad6');x.globalAlpha=1;
+    x.beginPath();x.moveTo(-12,-1.5);x.lineTo(-18.5,.8);x.lineTo(-12,3);x.closePath();pinta('#3a3f4f',.8);circulo(-13,-.6,1,'#f0e6d6')}
+  x.beginPath();x.moveTo(-3,-2);x.quadraticCurveTo(2,-6-14*f,9,-5-15*f);x.quadraticCurveTo(10,-2,12,-1);x.closePath();pinta(c.asa);
+  if(tema==='neve')traco('#9aa5b5',1,()=>{x.moveTo(2,-3-6*f);x.lineTo(5,-3-7*f);x.moveTo(6,-3-9*f);x.lineTo(9,-3-10*f)});
+  const ro=tema==='neve'?3.2:2.6;
+  bola(ex,ey,ro,c.olho,.8);circulo(ex-.8,ey,ro*.5,'#1d2340');brilho(ex-1.3,ey-.9,.55,.9);
+  traco('#1d2340',1.3,()=>{x.moveTo(ex-3,ey-ro-1.2);x.lineTo(ex+2.6,ey-ro+.2)});
   x.restore();
 }
+// pássaros de cada cenário
+const AVES={
+  cidade:{corpo:'#8a93a6',asa:'#6b7489',cauda:'#5c6577',olho:'#ff9a4a'},
+  floresta:{corpo:'#3fae4a',asa:'#2a7f36',cauda:'#e8483f',olho:'#fff'},
+  deserto:{corpo:'#8a5a32',asa:'#6b4423',cauda:'#5e3920',olho:'#ffd23f'},
+  neve:{corpo:'#f4f8ff',asa:'#dfe8f5',cauda:'#cfdcec',olho:'#ffd23f'}};
 function desenharRasto(pts,tipo){
   if(tipo==='arco'){
     if(pts.length<2)return;
