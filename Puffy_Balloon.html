@@ -795,7 +795,7 @@ function atualizar(dt){
       if(p.base===undefined)p.base=p.c;
       p.fase+=1.9*dt;p.c=p.base+Math.sin(p.fase)*45;
     }
-    if(p.portao){p.fase+=2.4*dt;p.a=Math.max(70,p.a0*(.5+.5*Math.sin(p.fase)))}
+    if(p.portao){p.fase+=1.6*dt;p.a=Math.max(105,p.a0*(.85+.15*Math.sin(p.fase)))} // fecha no máximo 30% e devagar
     if(!p.ok&&p.x+32<BX){p.ok=true;pontos++;if(modo!=='zen')stats.torres++;avancar('total',1);avancar('numa',pontos,true);somPonto();if(pontos%10===0)flash=.3}
     for(const m of p.moedas){
       if(m.apanhada)continue;
