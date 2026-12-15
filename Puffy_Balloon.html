@@ -225,7 +225,7 @@ function hojeMissoes(){
     diarias={dia:hoje,lista:[]};
     for(let i=0;i<3;i++){
       const m=pool.splice(Math.floor(r()*pool.length),1)[0],k=Math.floor(r()*m.alvos.length);
-      diarias.lista.push({id:m.id,alvo:m.alvos[k],premio:5+k*3,p:0});
+      diarias.lista.push({id:m.id,alvo:m.alvos[k],premio:3+k*2,p:0});
     }
     gravar('balao_diarias',JSON.stringify(diarias));
   }
@@ -270,11 +270,11 @@ try{const a=JSON.parse(localStorage.getItem('balao_conquistas'));if(Array.isArra
 function conquistas(){
   for(const c of CONQ)if(!feitas.includes(c.id)&&c.v()>=c.a){
     feitas.push(c.id);gravar('balao_conquistas',JSON.stringify(feitas));
-    ganhar(5,'🏆 '+c.nome+' · +5 moedas');
+    ganhar(3,'🏆 '+c.nome+' · +3 moedas');
   }
 }
 
-const PREMIOS=[5,7,9,11,13,15,25];
+const PREMIOS=[3,4,5,6,7,8,12];
 let premio=ler('balao_premio',{dia:'',seq:0});
 function premioHoje(){
   const{hoje,ontem}=datas();
@@ -497,7 +497,7 @@ function missoes(){
 }
 function listaConquistas(){
   $('listaConq').textContent='';
-  $('conqTotal').textContent=feitas.length+' de '+CONQ.length+' · cada uma dá 5 moedas';
+  $('conqTotal').textContent=feitas.length+' de '+CONQ.length+' · cada uma dá 3 moedas';
   for(const c of CONQ){
     const ok=feitas.includes(c.id),div=document.createElement('div'),i=document.createElement('i'),sp=document.createElement('span'),sm=document.createElement('small');
     div.className='conq'+(ok?'':' bloq');i.textContent=ok?'🏆':'🔒';sp.textContent=c.nome;
@@ -594,7 +594,7 @@ document.addEventListener('visibilitychange',()=>{ultimo=0;if(document.hidden){p
 addEventListener('pagehide',()=>{if(estado==='oferta')acabar();guardarStats()});
 addEventListener('keydown',e=>{if(!e.repeat&&estado==='jogo'&&(e.code==='KeyP'||e.code==='Escape'))pausado?tocar():pausar()});
 
-const MEDALHAS=[{min:40,nome:'Ouro',cor:'#ffcf3f',bonus:10},{min:20,nome:'Prata',cor:'#dfe6f0',bonus:5},{min:10,nome:'Bronze',cor:'#e09a5f',bonus:2}];
+const MEDALHAS=[{min:40,nome:'Ouro',cor:'#ffcf3f',bonus:6},{min:20,nome:'Prata',cor:'#dfe6f0',bonus:3},{min:10,nome:'Bronze',cor:'#e09a5f',bonus:1}];
 const medalha=p=>MEDALHAS.find(m=>p>=m.min);
 function estilhacos(){
   const cl=(artigo(carteira.cor)||ARTIGOS[0]).c,cores=[cl[0],cl[1],'#fff'];
@@ -686,8 +686,8 @@ function gerar(vel,abertura){
   if(!demo){
     const r=rnd();
     if(criadas>=3&&r<.09)nova.poder=['escudo','iman','lento'][Math.floor(rnd()*3)];
-    else if(r<.21)nova.moedas=[-48,-24,0,24,48].map(dx=>({dx,dy:-(1-(dx/48)**2)*18})); // fila em arco
-    else if(r<.36)nova.moedas=[{dx:0,dy:0}];
+    else if(r<.13)nova.moedas=[-24,0,24].map(dx=>({dx,dy:-(1-(dx/48)**2)*18})); // fila em arco
+    else if(r<.23)nova.moedas=[{dx:0,dy:0}];
     criadas++;
   }
   torres.push(nova);
@@ -1234,7 +1234,7 @@ function ecraFim(){
   texto(diario?'Melhor de hoje: '+desafio.melhor:'Recorde: '+recorde,304,22);
   if(n===pontos){
     const med=medalha(pontos);
-    if(med){circulo(W/2,352,22,med.cor);circulo(W/2-6,346,7,'rgba(255,255,255,.45)');texto('Medalha de '+med.nome,394,20,med.cor);texto('+'+med.bonus+' moedas',420,18,'#ffcf3f')}
+    if(med){circulo(W/2,352,22,med.cor);circulo(W/2-6,346,7,'rgba(255,255,255,.45)');texto('Medalha de '+med.nome,394,20,med.cor);texto('+'+med.bonus+(med.bonus===1?' moeda':' moedas'),420,18,'#ffcf3f')}
     else texto('Faz 10 para ganhar medalha',372,17,'#f0d9b5');
   }
   if(t-fim>.6)texto('Toca para recomeçar',468,19);
