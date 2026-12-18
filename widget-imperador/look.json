@@ -1,0 +1,15 @@
+{
+  "level": 3,
+  "use": "personal",
+  "core": "a quote of a Roman emperor, his name, his image (bust), changes every day at 00:00",
+  "asked": "",
+  "theme": false,
+  "build": "word",
+  "things": ["marble bust plinth", "coin with profile", "laurel wreath", "stone inscription", "scroll", "triumphal arch"],
+  "ideas": [
+    {"name": "Busto no pedestal", "body": "marble bust photo cropped in a rounded square at the left, quote in serif-free bold at the right, name under it as a stone inscription line", "holds": "image=bust, quote=hero, name=small caps line", "detail": "no frame, no texture", "own": false, "ground": "#F4EFE6 #8C2F2B #2B2724 #1C1A19", "type": "default", "rows": "none", "fit": 5, "calm": false},
+    {"name": "Moeda", "body": "round coin clip of the bust on a bronze disc, quote beside, name ring-like", "holds": "image=coin face, quote=hero", "detail": "no ring text", "own": true, "ground": "#2A211A #C08A4B #F1E3CC #1B1511", "type": "default", "rows": "none", "fit": 4, "calm": false},
+    {"name": "Inscricao", "body": "full-bleed bust photo with dark scrim at the bottom, quote over it in white, name above", "holds": "image=ground, quote=hero", "detail": "scrim only", "own": false, "ground": "#1E1B19 #FFFFFF #D9B26A #0F0E0D", "type": "default", "rows": "none", "fit": 3, "calm": false},
+    {"name": "Cartao calmo", "body": "white card, ink quote, gray name, one small round portrait in the accent tone", "holds": "image=small portrait, quote=hero", "detail": "none", "own": false, "ground": "#FFFFFF #8C2F2B #111111 #000000", "type": "default", "rows": "none", "fit": 4, "calm": true}
+  ]
+}
