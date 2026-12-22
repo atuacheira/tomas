@@ -78,18 +78,20 @@ console.log('táticas (exército misto):',Object.entries(media).map(([k,v])=>k+'
 }
 
 // regras
+const comTropas=()=>{ const j=G.novoJogo(); Object.assign(j.exercito,{arqueiro:1,lanceiro:1,espadachim:1}); return j; };
+assert(G.soma(G.novoJogo().exercito)===0 && G.novoJogo().dinheiro===220 && !G.perdeu(G.novoJogo()),'começa sem soldados');
 const j=G.novoJogo();
 assert(!G.recrutar(j,'cavaleiro') && !G.recrutar(j,'balista'),'unidades fechadas no início');
 assert(G.recrutar(j,'arqueiro')); j.dinheiro=0; assert(!G.recrutar(j,'arqueiro') && !G.construir(j,'forja'));
 j.exercito=so('espadachim',10); assert(G.terminarMes(j,rnd).length>0 && j.dinheiro>=0);
-const k=G.novoJogo();
+const k=comTropas();
 assert(G.iniciarAtaque(k,0,so('arqueiro',5),'linha',rnd)===null,'não envia mais do que tem');
 const B=G.iniciarAtaque(k,0,{...k.exercito},'linha',rnd);
 assert(B && G.iniciarAtaque(k,1,{...k.exercito},'linha',rnd)===null,'um ataque por mês');
 B.passo('corneta'); assert(B.cargas===0); B.passo('escudos'); assert(B.ativa.escudos===0,'sem cargas não há ordem');
 while(!B.acabou()) B.passo(); G.fecharAtaque(k,B,rnd); assert(k.emBatalha===null);
 if(k.conquistadas.length){ assert(k.escolha.length===3 && !G.escolherReliquia(k,'xx') && G.escolherReliquia(k,k.escolha[0]) && k.reliquias.length===1); }
-const f=G.novoJogo(), F=G.iniciarAtaque(f,7,{...f.exercito},'linha',rnd); F.passo(); F.retirar();
+const f=comTropas(), F=G.iniciarAtaque(f,7,{...f.exercito},'linha',rnd); F.passo(); F.retirar();
 assert(F.acabou() && G.fecharAtaque(f,F,rnd).fuga && f.conquistadas.length===0);
 assert(f.perdidos===3-G.soma(f.exercito),'conta os soldados perdidos');
 for(const [id,ev] of Object.entries(G.EVENTOS)) ev.opcoes.forEach((_,n)=>{

@@ -301,7 +301,7 @@ const RELIQUIAS = {
 
 const zero = () => Object.fromEntries(IDS.map(t=>[t,0]));
 const comoExercito = l => Object.fromEntries(IDS.map((t,k)=>[t,l[k]||0]));
-const novoJogo = (campanha=1) => ({mes:1, dinheiro:120+(campanha-1)*40, campanha, exercito:{...zero(),arqueiro:1,lanceiro:1,espadachim:1}, xp:zero(),
+const novoJogo = (campanha=1) => ({mes:1, dinheiro:220+(campanha-1)*40, campanha, exercito:zero(), xp:zero(),
   edif:{forja:0,armaria:0,quartel:0,mercado:0}, reliquias:[], escolha:null, conquistadas:[], atacou:false, emBatalha:null,
   missao:0, bandidosVencidos:0, ordensVencidas:0, evento:null, perdidos:0, celebrado:false, formacao:[], salvas:[null,null,null]});
 const tem = (j,r) => !!j && j.reliquias.includes(r);
