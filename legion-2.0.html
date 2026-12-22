@@ -102,7 +102,6 @@ dialog::backdrop{background:#140b06cc}
 .taticas button{font-size:14px}
 .taticas button[aria-pressed=true]{background:var(--red);color:#fdeec5;border-color:var(--bronze)}
 dialog p{margin:8px 0}
-.odds{text-align:center;font-size:19px}
 .vidas{display:flex;justify-content:space-between;margin-top:8px}
 .vidas i{width:46%;height:10px;background:#c9b07a66}
 .vidas i::after{content:'';display:block;height:100%;width:var(--v,100%);background:var(--red);transition:width .3s}
@@ -240,11 +239,6 @@ function bandidos(j){
 const alvoDe = (j,i) => i==='b'?bandidos(j):ALDEIAS[i];
 const forcaDe = (j,i) => (i==='b'?0.9:1+i*0.035)*(1+0.1*(j.campanha-1));
 const opcoes = (j,i,tatica,rnd) => ({rnd,tatica,jogo:j,forca:forcaDe(j,i)});
-
-function hipotese(j,i,enviados,tatica,n=200){
-  let v=0; for(let k=0;k<n;k++) v+=batalha(enviados,comoExercito(alvoDe(j,i).defesa),opcoes(j,i,tatica)).vitoria;
-  return v/n;
-}
 
 function baixas(j,enviados,res){
   for(const t of IDS){
@@ -470,12 +464,10 @@ function preparar(i){
   const env={...jogo.exercito}, janela=$('janela');
   let tatica='linha';
   const pintar=foco=>{
-    const p=soma(env)?hipotese(jogo,i,env,tatica):0;
     janela.innerHTML=`<h2>Attack ${alvoDe(jogo,i).nome}</h2><p>Defenders: ${texto(comoExercito(alvoDe(jogo,i).defesa))}</p>
       ${IDS.map(t=>`<div class="linha"><span>${TIPOS[t].nome}</span><span class="contador"><button data-m="${t}" data-d="-1" aria-label="Fewer ${TIPOS[t].plural}">−</button><b>${env[t]}/${jogo.exercito[t]}</b><button data-m="${t}" data-d="1" aria-label="More ${TIPOS[t].plural}">+</button></span></div>`).join('')}
       <div class="taticas" role="group" aria-label="Tactic">${Object.entries(TATICAS).map(([k,v])=>`<button data-t="${k}" aria-pressed="${k===tatica}">${v.nome}</button>`).join('')}</div>
       <p>${TATICAS[tatica].texto}</p>
-      <p class="odds ${p<.4?'mau':p>.7?'bom':''}">Chance of victory: <b>${emPercentagem(p)}</b></p>
       <button class="largo" id="lutar" ${soma(env)?'':'disabled'}>Fight</button><button class="largo" id="fechar">Back</button>`;
     janela.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{
       const t=b.dataset.m; env[t]=Math.max(0,Math.min(jogo.exercito[t],env[t]+ +b.dataset.d)); pintar(`[data-m="${t}"][data-d="${b.dataset.d}"]`);
@@ -525,7 +517,7 @@ function ajuda(){
   const janela=$('janela');
   janela.innerHTML=`<h2>Hail, commander</h2><p>Take all 8 villages to win the campaign.</p>
     <p>Each month: recruit soldiers, build in your camp, then march once, on a village or on a bandit camp. End the month to collect money and pay wages.</p>
-    <p>Pick a tactic before each fight and check your chance of victory. Survivors become veterans and earn stars.</p>
+    <p>Pick a tactic before each fight. Survivors become veterans and earn stars.</p>
     <button class="largo" id="fechar">To war</button>`;
   $('fechar').onclick=()=>{ janela.close(); localStorage.setItem('legion2-intro','1'); som('trompa'); };
   janela.showModal();

@@ -1,7 +1,7 @@
 // node test_legion.js
 const assert=require('assert'), fs=require('fs');
 const src=fs.readFileSync(__dirname+'/legion-2.0.html','utf8').match(/<script id="logica">([\s\S]*?)<\/script>/)[1];
-const G=new Function(src+';return {TIPOS,IDS,ALDEIAS,MISSOES,EVENTOS,EDIFICIOS,TATICAS,novoJogo,recrutar,construir,terminarMes,batalha,atacar,resolver,hipotese,cumprirMissoes,preco,custoObra,salarios,soma,perdeu,ganhou}')();
+const G=new Function(src+';return {TIPOS,IDS,ALDEIAS,MISSOES,EVENTOS,EDIFICIOS,TATICAS,novoJogo,recrutar,construir,terminarMes,batalha,atacar,resolver,alvoDe,cumprirMissoes,preco,custoObra,salarios,soma,perdeu,ganhou}')();
 let s=1; const rnd=()=>(s=s*16807%2147483647)/2147483647;
 const so=(t,n)=>({arqueiro:0,lanceiro:0,espadachim:0,[t]:n});
 
@@ -28,6 +28,11 @@ for(const [id,ev] of Object.entries(G.EVENTOS)) ev.opcoes.forEach((_,n)=>{
 });
 
 // campanha: um jogador simples e cauteloso
+function hipotese(j,i,env){
+  const d=G.alvoDe(j,i).defesa, forca=(i==='b'?0.9:1+i*0.035)*(1+0.1*(j.campanha-1));
+  let v=0; for(let k=0;k<30;k++) v+=G.batalha(env,{arqueiro:d[0],lanceiro:d[1],espadachim:d[2]},{jogo:j,forca}).vitoria;
+  return v/30;
+}
 function jogar(campanha){
   const j=G.novoJogo(campanha); let n=0;
   while(j.mes<150 && !G.ganhou(j) && !G.perdeu(j)){
@@ -36,8 +41,8 @@ function jogar(campanha){
     while(G.soma(j.exercito)<60 && G.recrutar(j,G.IDS[n%3])) n++;
     const i=G.ALDEIAS.findIndex((_,i)=>!j.conquistadas.includes(i));
     if(G.soma(j.exercito)){
-      if(G.hipotese(j,i,j.exercito,'linha',30)>=0.75) G.atacar(j,i,{...j.exercito});
-      else if(G.hipotese(j,'b',j.exercito,'linha',30)>=0.85) G.atacar(j,'b',{...j.exercito});
+      if(hipotese(j,i,j.exercito)>=0.75) G.atacar(j,i,{...j.exercito});
+      else if(hipotese(j,'b',j.exercito)>=0.85) G.atacar(j,'b',{...j.exercito});
     }
     G.cumprirMissoes(j); G.terminarMes(j);
   }
