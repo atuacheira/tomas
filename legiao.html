@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Legião — Comandante Romano</title>
+<style>
+  body{margin:0;background:#2b1d14;color:#f4e9d0;font:16px/1.4 Georgia,serif}
+  main{max-width:640px;margin:auto;padding:12px}
+  h1{margin:4px 0;text-align:center;color:#e8b84a}
+  h2{font-size:18px;color:#e8b84a;margin:18px 0 6px}
+  .barra{display:flex;flex-wrap:wrap;gap:6px 14px;justify-content:center;background:#7a1f1f;padding:10px;border-radius:8px}
+  .cartao{background:#3d2a1c;border-radius:8px;padding:10px;margin:8px 0;display:flex;gap:10px;align-items:center}
+  .cartao>div{flex:1}
+  .cartao svg{width:44px;height:54px;flex:none}
+  small{color:#cbb894;display:block}
+  button{font:inherit;background:#e8b84a;color:#2b1d14;border:0;border-radius:6px;padding:8px 12px;cursor:pointer;min-width:42px}
+  button:disabled{opacity:.4;cursor:default}
+  .largo{width:100%;margin-top:10px}
+  dialog{background:#2b1d14;color:#f4e9d0;border:2px solid #e8b84a;border-radius:10px;width:min(600px,92vw);box-sizing:border-box}
+  .campo{display:flex;justify-content:space-between;gap:8px;background:#5b6b34;border-radius:8px;padding:8px;min-height:120px}
+  .lado{display:flex;flex-wrap:wrap;align-content:flex-start;gap:2px;width:48%}
+  .lado.inimigo{justify-content:flex-end}
+  .lado svg{width:26px;height:32px;transition:opacity .4s}
+  .lado svg.morto{opacity:.12}
+  .linha{display:flex;justify-content:space-between;align-items:center;margin:6px 0}
+</style>
+</head>
+<body>
+<main>
+  <h1>⚔️ Legião</h1>
+  <div class="barra" id="estado" aria-live="polite"></div>
+  <p id="aviso" role="status"></p>
+  <h2>O teu exército</h2>
+  <div id="tropas"></div>
+  <h2>Aldeias</h2>
+  <div id="aldeias"></div>
+  <button class="largo" id="mes">Terminar mês ⏳</button>
+  <button class="largo" id="novo">Novo jogo</button>
+</main>
+<dialog id="janela" aria-label="Batalha"></dialog>
+
+<script id="logica">
+const TIPOS = {
+  arqueiro:  {nome:'Arqueiro',   preco:36, salario:4, vida:27, ataque:11,  defesa:4.5, escudo:0,   distancia:true},
+  lanceiro:  {nome:'Lanceiro',   preco:35, salario:4, vida:54, ataque:7.5, defesa:4.5, escudo:0.3},
+  espadachim:{nome:'Espadachim', plural:'espadachins', preco:46, salario:6, vida:56, ataque:10.5,defesa:4,   escudo:0.25}
+};
+const IDS = Object.keys(TIPOS);
+const RENDA_ROMA = 20;
+// defesa: [arqueiros, lanceiros, espadachins]
+const ALDEIAS = [
+  {nome:'Vila do Rio',      defesa:[0,2,0],   saque:60,  renda:10},
+  {nome:'Aldeia do Bosque', defesa:[2,2,0],   saque:80,  renda:14},
+  {nome:'Monte Alto',       defesa:[2,2,2],   saque:120, renda:18},
+  {nome:'Porto Velho',      defesa:[4,3,2],   saque:160, renda:24},
+  {nome:'Vale das Vinhas',  defesa:[4,5,4],   saque:220, renda:30},
+  {nome:'Forte de Pedra',   defesa:[6,7,5],   saque:280, renda:36},
+  {nome:'Cidade do Lago',   defesa:[8,8,8],   saque:360, renda:45},
+  {nome:'Capital Rebelde',  defesa:[10,11,11],saque:500, renda:60}
+];
+
+const novoJogo = () => ({mes:1, dinheiro:120, exercito:{arqueiro:1,lanceiro:1,espadachim:1}, conquistadas:[], atacou:false});
+const soma = o => IDS.reduce((n,t)=>n+o[t],0);
+const salarios = j => IDS.reduce((n,t)=>n+j.exercito[t]*TIPOS[t].salario,0);
+const renda = j => j.conquistadas.reduce((n,i)=>n+ALDEIAS[i].renda, RENDA_ROMA);
+const perdeu = j => soma(j.exercito)===0 && j.dinheiro<Math.min(...IDS.map(t=>TIPOS[t].preco));
+
+function recrutar(j,t){
+  if(j.dinheiro<TIPOS[t].preco) return false;
+  j.dinheiro-=TIPOS[t].preco; j.exercito[t]++; return true;
+}
+
+// Recebe a renda, paga salários; sem dinheiro, os mais caros desertam primeiro.
+function terminarMes(j){
+  j.dinheiro+=renda(j);
+  const desertores=[];
+  while(salarios(j)>j.dinheiro){
+    const t=[...IDS].reverse().find(t=>j.exercito[t]>0);
+    j.exercito[t]--; desertores.push(t);
+  }
+  j.dinheiro-=salarios(j);
+  j.mes++; j.atacou=false;
+  return desertores;
+}
+
+// Devolve as baixas ronda a ronda, para a animação.
+function batalha(meus, deles, rnd=Math.random){
+  let id=0;
+  const lado = o => {
+    const moral=0.8+rnd()*0.4;
+    return IDS.flatMap(t=>Array.from({length:o[t]},()=>({...TIPOS[t],tipo:t,id:id++,moral})));
+  };
+  const a=lado(meus), b=lado(deles), inicio={a:a.map(u=>({...u})), b:b.map(u=>({...u}))}, rondas=[];
+  const vivos = l => l.filter(u=>u.vida>0);
+  for(let r=0; r<100 && vivos(a).length && vivos(b).length; r++){
+    const golpes=[];
+    for(const [de,para] of [[a,b],[b,a]]){
+      const alvos=vivos(para), frente=alvos.filter(u=>!u.distancia);
+      for(const u of vivos(de)){
+        // 2 primeiras rondas: aproximação, só os arqueiros chegam ao inimigo
+        if(r<2 && !u.distancia) continue;
+        const pool = !u.distancia && frente.length ? frente : alvos;
+        const alvo = pool[Math.floor(rnd()*pool.length)];
+        let dano = Math.max(1, u.ataque*u.moral*(0.8+rnd()*0.4)-alvo.defesa);
+        if(u.distancia) dano*=1-alvo.escudo;
+        golpes.push([alvo,dano]);
+      }
+    }
+    for(const [alvo,dano] of golpes) alvo.vida-=dano; // golpes simultâneos
+    rondas.push([...a,...b].filter(u=>u.vida<=0).map(u=>u.id));
+  }
+  const conta = l => Object.fromEntries(IDS.map(t=>[t,vivos(l).filter(u=>u.tipo===t).length]));
+  return {vitoria:vivos(b).length===0 && vivos(a).length>0, meus:conta(a), inimigos:conta(b), inicio, rondas};
+}
+
+const defensores = i => Object.fromEntries(IDS.map((t,k)=>[t,ALDEIAS[i].defesa[k]]));
+
+function atacar(j,i,enviados,rnd){
+  if(j.atacou || j.conquistadas.includes(i) || !soma(enviados) || IDS.some(t=>enviados[t]>j.exercito[t])) return null;
+  const res=batalha(enviados,defensores(i),rnd);
+  for(const t of IDS) j.exercito[t]-=enviados[t]-res.meus[t];
+  if(res.vitoria){ j.conquistadas.push(i); j.dinheiro+=ALDEIAS[i].saque; }
+  j.atacou=true;
+  return res;
+}
+</script>
+
+<script>
+const $ = id => document.getElementById(id);
+const CHAVE='legiao';
+let jogo = novoJogo();
+try{ const s=JSON.parse(localStorage.getItem(CHAVE)); if(s?.exercito) jogo=s; }catch{}
+
+function icone(t,cor='#b3261e'){
+  const arma = {
+    arqueiro:'<path d="M31 14q12 16 0 32" fill="none" stroke="#c89b5a" stroke-width="3"/><path d="M31 14v32M22 30h18" stroke="#eee" stroke-width="1.5"/>',
+    lanceiro:'<path d="M34 4v50" stroke="#c89b5a" stroke-width="3"/><path d="M34 0l4 9h-8z" fill="#ddd"/>',
+    espadachim:'<path d="M35 10v24" stroke="#ddd" stroke-width="4"/><path d="M29 34h12M35 34v8" stroke="#c89b5a" stroke-width="3"/>'
+  }[t];
+  const escudo = TIPOS[t].escudo ? `<rect x="3" y="23" width="16" height="24" rx="4" fill="${cor}" stroke="#e8b84a" stroke-width="2"/><circle cx="11" cy="35" r="3" fill="#e8b84a"/>` : '';
+  return `<svg viewBox="0 0 44 54" role="img" aria-label="${TIPOS[t].nome}"><circle cx="20" cy="13" r="8" fill="#e0b189"/><path d="M11 12a9 9 0 0 1 18 0z" fill="#aaa"/><path d="M18 1h4v4h-4z" fill="${cor}"/><path d="M11 22h18l3 22H8z" fill="${cor}"/><path d="M13 44h5v9h-5zM22 44h5v9h-5z" fill="#e0b189"/>${arma}${escudo}</svg>`;
+}
+
+const texto = o => IDS.filter(t=>o[t]).map(t=>`${o[t]} ${o[t]>1?TIPOS[t].plural??TIPOS[t].nome.toLowerCase()+'s':TIPOS[t].nome.toLowerCase()}`).join(', ');
+
+function desenhar(){
+  localStorage.setItem(CHAVE,JSON.stringify(jogo));
+  const ganhou = jogo.conquistadas.length===ALDEIAS.length, fim = ganhou||perdeu(jogo);
+  $('estado').innerHTML=`<span>📅 Mês ${jogo.mes}</span><span>💰 ${jogo.dinheiro} denários</span><span>📈 +${renda(jogo)}/mês</span><span>🪖 salários −${salarios(jogo)}/mês</span>`;
+  if(fim) $('aviso').textContent = ganhou ? `🏆 Vitória! Conquistaste todas as aldeias em ${jogo.mes} meses.` : '💀 Derrota: sem soldados e sem dinheiro. Começa um novo jogo.';
+  $('tropas').innerHTML=IDS.map(t=>{const u=TIPOS[t];return `<div class="cartao">${icone(t)}<div><b>${u.nome}: ${jogo.exercito[t]}</b>
+    <small>Vida ${u.vida} · Ataque ${u.ataque} · Defesa ${u.defesa} · ${u.distancia?'Ataca à distância':`Escudo trava ${Math.round(u.escudo*100)}% das flechas`}</small>
+    <small>Recrutar ${u.preco} · Salário ${u.salario}/mês</small></div>
+    <button data-recrutar="${t}" ${fim||jogo.dinheiro<u.preco?'disabled':''} aria-label="Recrutar ${u.nome}">+1</button></div>`}).join('');
+  $('aldeias').innerHTML=ALDEIAS.map((a,i)=>{const c=jogo.conquistadas.includes(i);return `<div class="cartao"><div><b>${c?'🚩':'🏘️'} ${a.nome}</b>
+    <small>${c?'Conquistada':'Defesa: '+texto(defensores(i))}</small><small>Saque ${a.saque} · Renda +${a.renda}/mês</small></div>
+    ${c?'':`<button data-atacar="${i}" ${fim||jogo.atacou||!soma(jogo.exercito)?'disabled':''}>Atacar</button>`}</div>`}).join('');
+  $('mes').disabled=fim;
+}
+
+function preparar(i){
+  const env={...jogo.exercito}, janela=$('janela');
+  const pintar=()=>{
+    janela.innerHTML=`<h2>Atacar ${ALDEIAS[i].nome}</h2><p>Defesa: ${texto(defensores(i))}</p>
+      ${IDS.map(t=>`<div class="linha"><span>${TIPOS[t].nome}</span><span><button data-m="${t}" data-d="-1" aria-label="Menos ${TIPOS[t].nome}">−</button> ${env[t]}/${jogo.exercito[t]} <button data-m="${t}" data-d="1" aria-label="Mais ${TIPOS[t].nome}">+</button></span></div>`).join('')}
+      <button class="largo" id="lutar" ${soma(env)?'':'disabled'}>Lutar ⚔️</button><button class="largo" id="fechar">Voltar</button>`;
+    janela.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{
+      const t=b.dataset.m; env[t]=Math.max(0,Math.min(jogo.exercito[t],env[t]+ +b.dataset.d)); pintar();
+    });
+    $('fechar').onclick=()=>janela.close();
+    $('lutar').onclick=()=>animar(i,atacar(jogo,i,env));
+  };
+  pintar(); janela.showModal();
+}
+
+function animar(i,res){
+  desenhar(); // guarda o resultado já, mesmo que a página feche a meio
+  const janela=$('janela');
+  const lado=(l,cor)=>l.map(u=>icone(u.tipo,cor).replace('<svg',`<svg data-u="${u.id}"`)).join('');
+  janela.innerHTML=`<h2>${ALDEIAS[i].nome}</h2><div class="campo"><div class="lado">${lado(res.inicio.a,'#b3261e')}</div><div class="lado inimigo">${lado(res.inicio.b,'#2f5d8a')}</div></div>
+    <p id="relato" role="status">A batalha começou…</p><button class="largo" id="fechar">Saltar</button>`;
+  let r=0;
+  const marcar=ids=>ids.forEach(id=>janela.querySelector(`[data-u="${id}"]`).classList.add('morto'));
+  const fim=()=>{
+    clearInterval(relogio); marcar(res.rondas.at(-1));
+    $('relato').textContent=(res.vitoria?`Vitória! Saqueaste ${ALDEIAS[i].saque} denários.`:'Derrota. A aldeia resistiu.')+` Sobreviventes: ${texto(res.meus)||'nenhum'}.`;
+    $('fechar').textContent='Continuar'; $('fechar').onclick=()=>janela.close();
+  };
+  const relogio=setInterval(()=>{ marcar(res.rondas[r]); $('relato').textContent=`Ronda ${r+1}`; if(++r>=res.rondas.length) fim(); },600);
+  $('fechar').onclick=fim;
+  janela.onclose=()=>{ clearInterval(relogio); janela.onclose=null; };
+}
+
+document.addEventListener('click',e=>{
+  const {recrutar:t,atacar:i}=e.target.dataset;
+  if(t && recrutar(jogo,t)) desenhar();
+  if(i!==undefined) preparar(+i);
+});
+$('mes').onclick=()=>{
+  const d=terminarMes(jogo);
+  $('aviso').textContent=d.length?`⚠️ Sem dinheiro para os salários: desertaram ${d.length} soldado(s).`:`Começou o mês ${jogo.mes}.`;
+  desenhar();
+};
+$('novo').onclick=()=>{ if(confirm('Apagar o progresso e começar de novo?')){ jogo=novoJogo(); $('aviso').textContent=''; desenhar(); } };
+desenhar();
+</script>
+</body>
+</html>
