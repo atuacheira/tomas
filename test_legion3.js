@@ -1,7 +1,7 @@
 // node test_legion3.js
 const assert=require('assert'), fs=require('fs');
 const src=fs.readFileSync(__dirname+'/legion-3.0.html','utf8').match(/<script id="logica">([\s\S]*?)<\/script>/)[1];
-const G=new Function(src+';return {TIPOS,IDS,ALDEIAS,EVENTOS,RELIQUIAS,TATICAS,ORDENS,zero,novoJogo,recrutar,construir,terminarMes,batalha,criarBatalha,iniciarAtaque,fecharAtaque,escolherReliquia,resolver,alvoDe,forcaDe,cumprirMissoes,preco,custoObra,salarios,soma,perdeu,ganhou}')();
+const G=new Function(src+';return {formacao,limitar,TIPOS,IDS,ALDEIAS,EVENTOS,RELIQUIAS,TATICAS,ORDENS,zero,novoJogo,recrutar,construir,terminarMes,batalha,criarBatalha,iniciarAtaque,fecharAtaque,escolherReliquia,resolver,alvoDe,forcaDe,cumprirMissoes,preco,custoObra,salarios,soma,perdeu,ganhou}')();
 let s=1; const rnd=()=>(s=s*16807%2147483647)/2147483647;
 const so=(t,n)=>({...G.zero(),[t]:n});
 const taxa=(a,b,o={},n=600)=>{let v=0; for(let i=0;i<n;i++) v+=G.batalha(a,b,{rnd,...o}).vitoria; return v/n;};
@@ -22,6 +22,25 @@ for(const t of Object.keys(G.TATICAS)){
   media[t]=nomes.reduce((n,a)=>n+taxa(E.misto,E[a],{tatica:t},400),0)/nomes.length;
 }
 console.log('táticas (exército misto):',Object.entries(media).map(([k,v])=>k+' '+Math.round(v*100)+'%').join(', '));
+
+// formação 7x7
+{
+  const ex={...G.zero(),arqueiro:20,lanceiro:20,espadachim:20,cavaleiro:6};
+  assert(G.soma(G.limitar(ex))===49);
+  const f=G.formacao(G.limitar(ex));
+  assert(f.length===49 && new Set(f.map(p=>p.col+','+p.lin)).size===49);
+  const meu=G.formacao(so('arqueiro',2),[{tipo:'arqueiro',col:0,lin:0},{tipo:'arqueiro',col:0,lin:0},{tipo:'arqueiro',col:9,lin:0}]);
+  assert(meu.length===2 && meu[0].col===0 && meu[0].lin===0 && meu[1].col===6,'lugares inválidos são ignorados');
+  const g=G.novoJogo(); g.exercito=ex;
+  assert(G.iniciarAtaque(g,0,ex,'linha',rnd)===null,'máximo 49 em batalha');
+  // organizar conta: atiradores atrás ganham mais do que atiradores à frente
+  const meus={...G.zero(),arqueiro:10,lanceiro:10};
+  const bloco=(cA,cL)=>[0,1,2,3,4].flatMap(l=>[0,1].flatMap(k=>[{tipo:'arqueiro',col:cA+k,lin:l},{tipo:'lanceiro',col:cL+k,lin:l}]));
+  const ini={...G.zero(),espadachim:9,arqueiro:6};
+  const bem=taxa(meus,ini,{posicoes:bloco(4,0)},1500), mal=taxa(meus,ini,{posicoes:bloco(0,4)},1500);
+  console.log('atiradores atrás',Math.round(bem*100)+'%, à frente',Math.round(mal*100)+'%');
+  assert(bem>mal+0.1,'a formação tem de contar');
+}
 
 // regras
 const j=G.novoJogo();
@@ -54,7 +73,7 @@ function jogar(campanha){
   while(j.mes<150 && !G.ganhou(j) && !G.perdeu(j)){
     if(j.evento) G.resolver(j,0,rnd)??G.resolver(j,1,rnd);
     for(const e of ['mercado','forja','armaria','quartel']) if(j.dinheiro>G.custoObra(j,e)+80) G.construir(j,e);
-    let falhas=0; while(G.soma(j.exercito)<60 && falhas<G.IDS.length){ if(G.recrutar(j,G.IDS[n++%G.IDS.length])) falhas=0; else falhas++; }
+    let falhas=0; while(G.soma(j.exercito)<49 && falhas<G.IDS.length){ if(G.recrutar(j,G.IDS[n++%G.IDS.length])) falhas=0; else falhas++; }
     const i=G.ALDEIAS.findIndex((_,i)=>!j.conquistadas.includes(i));
     const alvo=G.soma(j.exercito) && (hipotese(j,i,j.exercito)>=0.75 ? i : hipotese(j,'b',j.exercito)>=0.85 ? 'b' : null);
     if(alvo!==null && alvo!==0 || alvo===0){

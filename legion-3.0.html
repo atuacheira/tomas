@@ -126,6 +126,20 @@ canvas{display:block;max-width:100%;max-height:calc(96vh - 320px);min-height:220
 dialog{max-height:96vh}
 .terreno{overflow:hidden}
 dialog .grito{color:var(--bronze)}
+.grelha{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;background:#66702f;padding:3px;border:2px solid #7c5a1d}
+.grelha button,.grelha span{display:flex;align-items:center;justify-content:center;aspect-ratio:1;min-width:0;min-height:0;padding:0;background:#a2a258;border:0;border-radius:2px;box-shadow:none}
+.grelha button:active:not(:disabled){transform:none}
+.grelha button[aria-pressed=true]{background:#f3cf7a;outline:3px solid var(--red)}
+.grelha svg{width:80%;height:96%}
+.grelha.inimiga{max-width:240px;margin:8px auto}
+.reserva{display:flex;gap:6px;margin-bottom:8px}
+.reserva button{flex:1;padding:2px;display:flex;align-items:center;justify-content:center;gap:2px}
+.reserva svg{width:30px;height:36px}
+.reserva button[aria-pressed=true]{background:var(--red);color:#fdeec5}
+.direcao{display:flex;justify-content:space-between;font-size:14px;color:var(--faded)}
+.atalhos{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+.ajuda{font-size:15px;color:var(--faded)}
+summary{cursor:pointer;margin:8px 0}
 #relato{min-height:2.9em;margin:4px 0}
 dialog.batalha{width:min(500px,98vw);max-width:98vw;padding:8px}
 .batalha h2{margin-bottom:0;font-size:19px}
@@ -185,7 +199,7 @@ const ALDEIAS = [
 const TATICAS = {
   linha:  {nome:'Battle line',  texto:'No bonus, no weakness.'},
   testudo:{nome:'Testudo',      texto:'45% less damage from arrows, 10% less attack. Good against many archers.'},
-  carga:  {nome:'Charge',       texto:'Your infantry arrive at once and hit 8% harder, 1.8 less defence. Best with many swords and riders.'},
+  carga:  {nome:'Charge',       texto:'Your infantry rush forward at once, with 2 less defence. Best with many swords and riders.'},
   chuva:  {nome:'Arrow rain',   texto:'Archers hit 28% harder while your infantry hold back a round. Only for archer armies.'}
 };
 const ORDENS = {
@@ -218,7 +232,7 @@ const zero = () => Object.fromEntries(IDS.map(t=>[t,0]));
 const comoExercito = l => Object.fromEntries(IDS.map((t,k)=>[t,l[k]||0]));
 const novoJogo = (campanha=1) => ({mes:1, dinheiro:120+(campanha-1)*40, campanha, exercito:{...zero(),arqueiro:1,lanceiro:1,espadachim:1}, xp:zero(),
   edif:{forja:0,armaria:0,quartel:0,mercado:0}, reliquias:[], escolha:null, conquistadas:[], atacou:false, emBatalha:null,
-  missao:0, bandidosVencidos:0, ordensVencidas:0, evento:null, perdidos:0, celebrado:false});
+  missao:0, bandidosVencidos:0, ordensVencidas:0, evento:null, perdidos:0, celebrado:false, formacao:[]});
 const tem = (j,r) => !!j && j.reliquias.includes(r);
 const soma = o => IDS.reduce((n,t)=>n+o[t],0);
 const salarios = j => Math.round(IDS.reduce((n,t)=>n+j.exercito[t]*TIPOS[t].salario,0)*(tem(j,'intendente')?0.85:1));
@@ -243,13 +257,38 @@ function construir(j,e){
   j.dinheiro-=c; j.edif[e]++; return true;
 }
 
+// Cada exército ocupa uma área 7x7: col 0 é a linha da frente, lin 0 o topo.
+const LADO = 7, MAXIMO = LADO*LADO;
+const LINHAS = [3,2,4,1,5,0,6]; // do centro para os flancos
+function limitar(o){
+  const r={...zero(),...o};
+  while(soma(r)>MAXIMO) r[IDS.reduce((a,b)=>r[b]>r[a]?b:a)]--;
+  return r;
+}
+// Formação automática: infantaria à frente, cavaleiros nos flancos, atiradores atrás.
+// 'fixos' são lugares já escolhidos, que se mantêm.
+function formacao(o, fixos=[]){
+  const usados=new Set(), falta={...zero(),...o}, pos=[];
+  const por=(tipo,col,lin)=>{ const k=col+','+lin; if(!falta[tipo] || usados.has(k)) return; usados.add(k); falta[tipo]--; pos.push({tipo,col,lin}); };
+  for(const p of fixos) if(IDS.includes(p.tipo) && p.col>=0 && p.col<LADO && p.lin>=0 && p.lin<LADO) por(p.tipo,p.col,p.lin);
+  const encher=(tipo,cols,linhas)=>{ for(const c of cols) for(const l of linhas) por(tipo,c,l); };
+  const todas=[0,1,2,3,4,5,6];
+  encher('cavaleiro',todas,[0,6,1,5]);
+  encher('espadachim',todas,LINHAS);
+  encher('lanceiro',todas,LINHAS);
+  encher('arqueiro',[...todas].reverse(),LINHAS);
+  encher('balista',[...todas].reverse(),LINHAS);
+  for(const t of IDS) encher(t,todas,LINHAS); // o que sobrar ocupa qualquer lugar livre
+  return pos;
+}
+
 // Uma batalha que avança ronda a ronda, para se poderem dar ordens a meio.
-function criarBatalha(meus, deles, {rnd=Math.random, tatica='linha', jogo=null, forca=1, terreno='campo'}={}){
+function criarBatalha(meus, deles, {rnd=Math.random, tatica='linha', jogo=null, forca=1, terreno='campo', posicoes=null}={}){
   let id=0;
   const lado = (o,meu) => {
     const moral=0.82+rnd()*0.36;
-    return IDS.flatMap(t=>Array.from({length:o[t]||0},()=>{
-      const u={...TIPOS[t], tipo:t, id:id++, meu, moral};
+    return formacao(o, meu&&posicoes||[]).map(({tipo:t,col,lin})=>{
+      const u={...TIPOS[t], tipo:t, id:id++, meu, moral, col, lin};
       if(!meu){
         u.ataque*=forca; u.vida*=forca;
         if(terreno==='muralha') u.defesa+=3;
@@ -264,12 +303,12 @@ function criarBatalha(meus, deles, {rnd=Math.random, tatica='linha', jogo=null, 
           u.defesa+=jogo.edif.armaria;
         }
         if(tatica==='testudo') u.ataque*=0.9;
-        if(tatica==='carga'){ u.ataque*=1.08; u.defesa-=1.8; }
+        if(tatica==='carga'){ u.ataque*=1.01; u.defesa-=2; }
         if(tatica==='chuva') u.ataque*=t==='arqueiro'?1.28:0.93;
       }
       u.max=u.vida;
       return u;
-    }));
+    });
   };
   const a=lado(meus,true), b=lado(deles,false);
   const vivos = l => l.filter(u=>u.vida>0);
@@ -290,6 +329,8 @@ function criarBatalha(meus, deles, {rnd=Math.random, tatica='linha', jogo=null, 
       let dano=Math.max(1, base*u.moral*(0.8+rnd()*0.4)-(u.cerco?0:alvo.defesa));
       if(flecha){
         if(!u.cerco) dano*=1-alvo.escudo;
+        // um escudo logo à frente, na mesma linha, também protege
+        if(!u.cerco && !alvo.escudo && (alvo.meu?a:b).some(v=>v.vida>0 && v.escudo && v.lin===alvo.lin && v.col===alvo.col-1)) dano*=0.75;
         if(terreno==='floresta') dano*=0.65;
         if(alvo.meu && tatica==='testudo') dano*=0.55;
       }
@@ -300,7 +341,7 @@ function criarBatalha(meus, deles, {rnd=Math.random, tatica='linha', jogo=null, 
     };
     const sorteia = l => l[Math.floor(rnd()*l.length)];
     for(const [de,para] of [[a,b],[b,a]]){
-      const alvos=vivos(para), frente=alvos.filter(u=>!u.distancia), atras=alvos.filter(u=>u.distancia);
+      const alvos=vivos(para), atras=alvos.filter(u=>u.distancia);
       if(!alvos.length) continue;
       for(const u of vivos(de)){
         if(dardos && u.meu) bate(u,sorteia(alvos),12,true);
@@ -308,11 +349,19 @@ function criarBatalha(meus, deles, {rnd=Math.random, tatica='linha', jogo=null, 
         if(!u.distancia && terreno==='rio') chega++;
         if(!u.distancia && u.meu && tatica==='carga') chega=0;
         if(!u.distancia && u.meu && tatica==='chuva') chega++;
+        if(!u.distancia) chega+=Math.floor(u.col/(u.flanco?3:2)); // quem está atrás demora a chegar
         if(r<chega || (u.cerco && r%2)) continue;
-        let pool=alvos;
-        if(u.flanco) pool = atras.length && rnd()<0.7 ? atras : alvos;
-        else if(!u.distancia && frente.length) pool=frente;
-        bate(u, sorteia(pool), u.ataque*(u.meu && B.ativa.corneta?1.4:1), u.distancia);
+        // cavaleiros nos flancos (2 linhas de cima ou de baixo) contornam até aos atiradores
+        const contorna = u.flanco && (u.lin<2 || u.lin>4);
+        let alvo;
+        if(u.distancia) alvo=sorteia(alvos);
+        else if(contorna && atras.length && rnd()<0.7) alvo=sorteia(atras);
+        else { // corpo a corpo: um dos três inimigos mais próximos
+          const perto=l=>l.col*2+Math.abs(l.lin-u.lin);
+          alvo=sorteia([...alvos].sort((x,y)=>perto(x)-perto(y)).slice(0,3));
+        }
+        const choque = u.flanco && !contorna ? 1.15 : 1;
+        bate(u, alvo, u.ataque*choque*(u.meu && B.ativa.corneta?1.4:1), u.distancia);
       }
     }
     const antes=[...a,...b].filter(u=>u.vida>0), porId=new Map(antes.map(u=>[u.id,u]));
@@ -349,11 +398,12 @@ const alvoDe = (j,i) => i==='b' ? bandidos(j) : {...ALDEIAS[i], defesa:defesaDe(
 const forcaDe = (j,i) => (i==='b'?0.9:1+i*0.045)*(1+0.12*(j.campanha-1));
 const saqueDe = (j,i) => Math.round(alvoDe(j,i).saque*(tem(j,'moeda')?1.4:1));
 
-function iniciarAtaque(j,i,enviados,tatica='linha',rnd){
-  if(j.atacou || j.emBatalha || j.conquistadas.includes(i) || !soma(enviados) || IDS.some(t=>enviados[t]>j.exercito[t])) return null;
+function iniciarAtaque(j,i,enviados,tatica='linha',rnd,posicoes){
+  if(j.atacou || j.emBatalha || j.conquistadas.includes(i) || !soma(enviados) || soma(enviados)>MAXIMO || IDS.some(t=>enviados[t]>j.exercito[t])) return null;
   const alvo=alvoDe(j,i);
-  const B=criarBatalha(enviados,alvo.defesa,{rnd,tatica,jogo:j,forca:forcaDe(j,i),terreno:alvo.terreno});
-  j.atacou=true; j.emBatalha={i,enviados:{...enviados},tatica};
+  const pos=formacao(enviados,posicoes);
+  const B=criarBatalha(enviados,alvo.defesa,{rnd,tatica,jogo:j,forca:forcaDe(j,i),terreno:alvo.terreno,posicoes:pos});
+  j.atacou=true; j.formacao=pos; j.emBatalha={i,enviados:{...enviados},tatica,posicoes:pos};
   return B;
 }
 
@@ -419,9 +469,9 @@ const EVENTOS = {
     opcoes:[{nome:'70 denarii',faz:j=>{j.dinheiro+=70; return '70 denarii added.';}},{nome:'A swordsman',faz:j=>{j.exercito.espadachim++; return 'A swordsman joined.';}}]},
   dados:{titulo:'Dice by the fire', quando:j=>j.dinheiro>=50, texto:()=>'A merchant offers one throw of the dice for 50 denarii. Five or six pays 160.',
     opcoes:[{nome:'Throw (50)',pode:j=>j.dinheiro>=50,faz:(j,rnd=Math.random)=>{j.dinheiro-=50; const d=1+Math.floor(rnd()*6); if(d>4){j.dinheiro+=160; return `You rolled ${d}. 160 denarii!`;} return `You rolled ${d}. The merchant smiles.`;}},{nome:'Walk away',faz:()=>'You keep your money.'}]},
-  saque:{titulo:'Raiders!', quando:j=>j.conquistadas.length>0, texto:j=>`Raiders threaten your newest village. Pay ${tributo(j)} denarii, or fight them with your whole army. Lose and the village falls.`,
+  saque:{titulo:'Raiders!', quando:j=>j.conquistadas.length>0, texto:j=>`Raiders threaten your newest village. Pay ${tributo(j)} denarii, or fight them (up to 49 soldiers). Lose and the village falls.`,
     opcoes:[{nome:'Fight',faz:(j,rnd)=>{
-        const env={...j.exercito}, res=batalha(env,invasores(j),{rnd,jogo:j}); baixas(j,env,res,rnd);
+        const env=limitar(j.exercito), res=batalha(env,invasores(j),{rnd,jogo:j,posicoes:j.formacao}); baixas(j,env,res,rnd);
         if(res.vitoria){ j.dinheiro+=tributo(j); return `Raiders crushed! You took ${tributo(j)} denarii.`; }
         j.conquistadas.pop(); return 'The raiders took the village back.';
       }},{nome:'Pay them',pode:j=>j.dinheiro>=tributo(j),faz:j=>{j.dinheiro-=tributo(j); return 'They left.';}}]}
@@ -462,8 +512,8 @@ let escolhida, temporizador, mudo=localStorage.getItem('legion3-mute')==='1', au
 const guardar = () => localStorage.setItem(CHAVE,JSON.stringify(jogo));
 // Página fechada a meio de uma batalha: resolve-se sozinha, sem repetir a sorte.
 if(jogo.emBatalha){
-  const {i,enviados,tatica}=jogo.emBatalha, a=alvoDe(jogo,i);
-  const B=criarBatalha(enviados,a.defesa,{tatica,jogo,forca:forcaDe(jogo,i),terreno:a.terreno});
+  const {i,enviados,tatica,posicoes}=jogo.emBatalha, a=alvoDe(jogo,i);
+  const B=criarBatalha(enviados,a.defesa,{tatica,jogo,forca:forcaDe(jogo,i),terreno:a.terreno,posicoes});
   while(!B.acabou()) B.passo();
   fecharAtaque(jogo,B); guardar();
 }
@@ -653,24 +703,53 @@ function mostrarReliquias(){
 function pendentes(){ if(jogo.escolha) mostrarReliquias(); else if(jogo.evento) mostrarEvento(); else celebrar(); }
 
 function preparar(i){
-  const env={...jogo.exercito}, janela=$('janela');
-  let tatica='linha';
+  const janela=$('janela'), casaDe=(l,c)=>l.find(p=>p.col+','+p.lin===c);
+  let pos=formacao(limitar(jogo.exercito), jogo.formacao||[]), tatica='linha', sel=IDS.find(t=>jogo.exercito[t]), pegado=null;
+  const conta=()=>{ const o=zero(); for(const p of pos) o[p.tipo]++; return o; };
+  // grelha 7x7; 'frente' é o lado virado para o inimigo
+  const grelha=(lista,meu)=>{
+    let h='';
+    for(let lin=0;lin<LADO;lin++) for(let x=0;x<LADO;x++){
+      const col=meu?LADO-1-x:x, p=casaDe(lista,col+','+lin);
+      const conteudo=p?icone(p.tipo,meu?'#b3261e':'#2f5d8a'):'';
+      h+=meu?`<button data-c="${col},${lin}" aria-pressed="${pegado===col+','+lin}" aria-label="Row ${lin+1}, rank ${col+1}: ${p?TIPOS[p.tipo].nome:'empty'}">${conteudo}</button>`:`<span>${conteudo}</span>`;
+    }
+    return h;
+  };
   const pintar=foco=>{
-    const a=alvoDe(jogo,i);
-    janela.innerHTML=`<h2>Attack ${a.nome}</h2><p>Defenders: ${texto(a.defesa)}. <b>${TERRENOS[a.terreno].nome}.</b></p>
-      ${IDS.filter(t=>jogo.exercito[t]).map(t=>`<div class="linha"><span>${TIPOS[t].nome}</span><span class="contador"><button data-m="${t}" data-d="-99" aria-label="No ${TIPOS[t].plural}">0</button><button data-m="${t}" data-d="-1" aria-label="Fewer ${TIPOS[t].plural}">−</button><b>${env[t]}/${jogo.exercito[t]}</b><button data-m="${t}" data-d="1" aria-label="More ${TIPOS[t].plural}">+</button></span></div>`).join('')}
+    const a=alvoDe(jogo,i), c=conta(), rolagem=janela.scrollTop;
+    janela.innerHTML=`<h2>Attack ${a.nome}</h2><p><b>${TERRENOS[a.terreno].nome}.</b> ${TERRENOS[a.terreno].texto}</p>
+      <h3>Your formation (${pos.length}/${MAXIMO})</h3>
+      <p class="ajuda">Tap a soldier, then an empty square to move him, or tap him again to send him back to camp. Pick a type below to add soldiers.</p>
+      <div class="reserva">${IDS.filter(t=>jogo.exercito[t]).map(t=>`<button data-s="${t}" aria-pressed="${t===sel}" aria-label="Add ${TIPOS[t].nome}, ${jogo.exercito[t]-c[t]} in reserve">${icone(t)}<b>${jogo.exercito[t]-c[t]}</b></button>`).join('')}</div>
+      <div class="direcao"><span>Back</span><span>Front, towards the enemy ▶</span></div>
+      <div class="grelha">${grelha(pos,true)}</div>
+      <div class="atalhos"><button id="auto">Auto arrange</button><button id="limpar">Clear</button></div>
+      <details ${janela.querySelector('details')?.open?'open':''}><summary>Enemy formation: ${texto(a.defesa)}</summary><div class="grelha inimiga">${grelha(formacao(a.defesa),false)}</div></details>
       <div class="taticas" role="group" aria-label="Tactic">${Object.entries(TATICAS).map(([k,v])=>`<button data-t="${k}" aria-pressed="${k===tatica}">${v.nome}</button>`).join('')}</div>
       <p>${TATICAS[tatica].texto}</p>
-      <button class="largo" id="lutar" ${soma(env)?'':'disabled'}>Fight</button><button class="largo" id="fechar">Back</button>`;
-    janela.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{
-      const t=b.dataset.m; env[t]=Math.max(0,Math.min(jogo.exercito[t],env[t]+ +b.dataset.d)); pintar(`[data-m="${t}"][data-d="${b.dataset.d}"]`);
+      <button class="largo" id="lutar" ${pos.length?'':'disabled'}>Fight</button><button class="largo" id="fechar">Back</button>`;
+    janela.scrollTop=rolagem;
+    janela.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{ sel=b.dataset.s; pegado=null; pintar(`[data-s="${sel}"]`); });
+    janela.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{
+      const k=b.dataset.c, p=casaDe(pos,k), [col,lin]=k.split(',').map(Number);
+      if(p){
+        if(pegado===k){ pos=pos.filter(q=>q!==p); pegado=null; }
+        else if(pegado){ const q=casaDe(pos,pegado); [q.col,q.lin,p.col,p.lin]=[p.col,p.lin,q.col,q.lin]; pegado=null; } // troca os dois
+        else pegado=k;
+      } else if(pegado){ const q=casaDe(pos,pegado); q.col=col; q.lin=lin; pegado=null; }
+      else if(sel && conta()[sel]<jogo.exercito[sel]) pos.push({tipo:sel,col,lin});
+      pintar(`[data-c="${k}"]`);
     });
     janela.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{ tatica=b.dataset.t; pintar(`[data-t="${tatica}"]`); });
-    if(foco) janela.querySelector(foco).focus();
+    $('auto').onclick=()=>{ pos=formacao(limitar(jogo.exercito)); pegado=null; pintar('#auto'); };
+    $('limpar').onclick=()=>{ pos=[]; pegado=null; pintar('#limpar'); };
+    if(foco) janela.querySelector(foco).focus({preventScroll:true});
     $('fechar').onclick=()=>janela.close();
-    $('lutar').onclick=()=>{ const alvo=alvoDe(jogo,i), B=iniciarAtaque(jogo,i,env,tatica); if(B){ guardar(); combater(alvo,B); } };
+    $('lutar').onclick=()=>{ const alvo=alvoDe(jogo,i), B=iniciarAtaque(jogo,i,conta(),tatica,undefined,pos); if(B){ guardar(); janela.scrollTop=0; combater(alvo,B); } };
   };
-  pintar(); janela.showModal();
+  pintar(); janela.classList.add('batalha'); janela.showModal(); janela.scrollTop=0;
+  janela.addEventListener('close',()=>janela.classList.remove('batalha'),{once:true});
 }
 
 // O campo de batalha desenhado em canvas: soldados que avançam, flechas, dano e mortos.
@@ -706,18 +785,12 @@ function combater(alvo,B){
     <button class="largo" id="retirar">Sound the retreat</button><button class="largo" id="saltar">Skip to the end</button>`;
   const x=$('campo').getContext('2d'); x.setTransform(2,0,0,2,0,0);
 
-  // formação: corpo a corpo à frente, cavalaria nos flancos, arqueiros e balistas atrás
+  // cada soldado começa na casa escolhida da sua área 7x7
+  const CW=23, CH=35, TOPO=128, MEIO=12;
   const bonecos=new Map();
-  for(const [l,meu] of [[B.a,true],[B.b,false]]){
-    const n=l.length, alt=n<=8?76:n<=20?62:n<=40?50:n<=70?42:33;
-    const filas=Math.max(2,Math.min(Math.floor(230/(alt*.45)),Math.ceil(Math.sqrt(n*3))));
-    const ordem=[...l].sort((p,q)=>(p.distancia?2:p.flanco?0:1)-(q.distancia?2:q.flanco?0:1));
-    const passo=Math.min(alt*.65, 105/Math.max(1,Math.ceil(n/filas)-1));
-    ordem.forEach((u,k)=>{
-      const col=Math.floor(k/filas), fila=k%filas, fundo=(filas>1?fila/(filas-1):.5);
-      const px=meu?W*.36-col*passo+(fila%2)*9 : W*.64+col*passo-(fila%2)*9;
-      bonecos.set(u.id,{u,x:px,y:150+fundo*(H-158),dx:px,dy:150+fundo*(H-158),casaY:150+fundo*(H-158),h:alt,golpe:0,dor:0,morte:0,morto:false,vida:1});
-    });
+  for(const u of [...B.a,...B.b]){
+    const px=W/2+(u.meu?-1:1)*(MEIO+(u.col+.5)*CW), py=TOPO+(u.lin+1)*CH;
+    bonecos.set(u.id,{u,x:px,y:py,dx:px,dy:py,casaY:py,h:42,golpe:0,dor:0,morte:0,morto:false,vida:1});
   }
   let flechas=[], numeros=[], ordem=null, ultimo=0, relogio=0, frame=0, acabou=false, saltar=false, anterior=performance.now();
 
@@ -749,6 +822,11 @@ function combater(alvo,B){
 
   function desenharCampo(dt){
     cenario(x,W,H,alvo.terreno);
+    x.strokeStyle='#ffffff38'; x.lineWidth=1;
+    for(const s of [-1,1]) for(let k=0;k<=7;k++){
+      const px=W/2+s*(MEIO+k*CW), py=TOPO+k*CH+4;
+      x.beginPath(); x.moveTo(px,TOPO+4); x.lineTo(px,TOPO+7*CH+4); x.moveTo(W/2+s*MEIO,py); x.lineTo(W/2+s*(MEIO+7*CW),py); x.stroke();
+    }
     for(const s of [...bonecos.values()].sort((p,q)=>(q.morto-p.morto)||p.y-q.y)){
       if(!s.morto){ s.x+=(s.dx-s.x)*Math.min(1,dt*3.5); s.y+=(s.dy-s.y)*Math.min(1,dt*3.5); }
       else s.morte=Math.min(1,s.morte+dt*3);
@@ -817,6 +895,7 @@ function ajuda(){
   if(janela.open) return;
   janela.innerHTML=`<h2>Hail, commander</h2><p>Take all 8 villages and defeat Cassian the Traitor.</p>
     <p>Each month: recruit, build in your camp, then march once. End the month to collect money and pay wages.</p>
+    <p>Before a battle, place your soldiers on a 7x7 field. The front takes the blows, shields cover the archer behind, and riders on the top or bottom rows go around to the archers.</p>
     <p>In battle you hold one order. Use it at the right moment, or sound the retreat to save your men.</p>
     <p>Every conquered village gives you a relic. Do not take too long: the rebels grow stronger.</p>
     <button class="largo" id="fechar">To war</button>`;
