@@ -17,6 +17,11 @@
   button{font:inherit;background:#e8b84a;color:#2b1d14;border:0;border-radius:6px;padding:8px 12px;cursor:pointer;min-width:42px}
   button:disabled{opacity:.4;cursor:default}
   .largo{width:100%;margin-top:10px}
+  main{padding-bottom:90px}
+  nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#1c130d;border-top:2px solid #e8b84a;padding-bottom:env(safe-area-inset-bottom)}
+  nav button{flex:1;background:none;color:#cbb894;border-radius:0;font-size:13px}
+  nav button span{display:block;font-size:24px}
+  nav button[aria-current]{color:#e8b84a;background:#3d2a1c}
   dialog{background:#2b1d14;color:#f4e9d0;border:2px solid #e8b84a;border-radius:10px;width:min(600px,92vw);box-sizing:border-box}
   .campo{display:flex;justify-content:space-between;gap:8px;background:#5b6b34;border-radius:8px;padding:8px;min-height:120px}
   .lado{display:flex;flex-wrap:wrap;align-content:flex-start;gap:2px;width:48%}
@@ -31,13 +36,16 @@
   <h1>⚔️ Legion</h1>
   <div class="barra" id="estado" aria-live="polite"></div>
   <p id="aviso" role="status"></p>
-  <h2>Your army</h2>
-  <div id="tropas"></div>
-  <h2>Villages</h2>
-  <div id="aldeias"></div>
+  <section id="exercito"><h2>Your army</h2><div id="tropas"></div></section>
+  <section id="mapa" hidden><h2>Villages</h2><div id="aldeias"></div></section>
+  <section id="financas" hidden><h2>Finances</h2><div id="contas"></div><button class="largo" id="novo">New game</button></section>
   <button class="largo" id="mes">End month ⏳</button>
-  <button class="largo" id="novo">New game</button>
 </main>
+<nav aria-label="Menu">
+  <button data-menu="exercito" aria-current="page"><span aria-hidden="true">🪖</span>Army</button>
+  <button data-menu="mapa"><span aria-hidden="true">🏘️</span>Villages</button>
+  <button data-menu="financas"><span aria-hidden="true">💰</span>Finances</button>
+</nav>
 <dialog id="janela" aria-label="Battle"></dialog>
 
 <script id="logica">
@@ -156,6 +164,12 @@ function desenhar(){
   $('aldeias').innerHTML=ALDEIAS.map((a,i)=>{const c=jogo.conquistadas.includes(i);return `<div class="cartao"><div><b>${c?'🚩':'🏘️'} ${a.nome}</b>
     <small>${c?'Conquered':'Defenders: '+texto(defensores(i))}</small><small>Loot ${a.saque} · Income +${a.renda}/month</small></div>
     ${c?'':`<button data-atacar="${i}" ${fim||jogo.atacou||!soma(jogo.exercito)?'disabled':''}>Attack</button>`}</div>`}).join('');
+  const linha=(nome,valor)=>`<div class="linha"><span>${nome}</span><span>${valor}</span></div>`;
+  const saldo=renda(jogo)-salarios(jogo), sinal=n=>(n<0?'−':'+')+Math.abs(n);
+  $('contas').innerHTML=`<div class="cartao"><div><b>Income per month</b>${linha('Rome',sinal(RENDA_ROMA))}
+    ${jogo.conquistadas.map(i=>linha(ALDEIAS[i].nome,sinal(ALDEIAS[i].renda))).join('')}</div></div>
+    <div class="cartao"><div><b>Wages per month</b>${IDS.map(t=>linha(`${TIPOS[t].nome} × ${jogo.exercito[t]}`,'−'+jogo.exercito[t]*TIPOS[t].salario)).join('')}</div></div>
+    <div class="cartao"><div>${linha('<b>Balance per month</b>',`<b>${sinal(saldo)}</b>`)}${linha('Treasury',jogo.dinheiro+' denarii')}</div></div>`;
   $('mes').disabled=fim;
 }
 
@@ -194,6 +208,12 @@ function animar(i,res){
 
 document.addEventListener('click',e=>{
   const {recrutar:t,atacar:i}=e.target.dataset;
+  const menu=e.target.closest('[data-menu]')?.dataset.menu;
+  if(menu){
+    document.querySelectorAll('section').forEach(x=>x.hidden=x.id!==menu);
+    document.querySelectorAll('[data-menu]').forEach(x=>x.dataset.menu===menu?x.setAttribute('aria-current','page'):x.removeAttribute('aria-current'));
+    scrollTo(0,0);
+  }
   if(t && recrutar(jogo,t)) desenhar();
   if(i!==undefined) preparar(+i);
 });
