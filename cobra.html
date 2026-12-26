@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jogo da Cobra</title>
+<meta name="claude:search" content="Jogo da cobra clássico (Snake) em português. Guia a cobra com setas, WASD ou deslizando o dedo, come as maçãs e evita as paredes e o próprio corpo. Tabuleiro verde escuro, com pontos e recorde.">
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; min-height: 100dvh; display: grid; place-content: center; justify-items: center; gap: 12px;
+         background: #10231c; color: #f3ead2; font: 18px/1.4 ui-rounded, system-ui, sans-serif; }
+  h1 { margin: 0; font-size: 28px; }
+  p { margin: 0; text-align: center; font-variant-numeric: tabular-nums; }
+  canvas { width: min(92vw, 68dvh); aspect-ratio: 1; border-radius: 12px; touch-action: none; }
+  button { font: inherit; font-weight: 700; padding: 10px 24px; border: 0; border-radius: 99px;
+           background: #f2b63c; color: #10231c; cursor: pointer; }
+  button:focus-visible { outline: 3px solid #f3ead2; outline-offset: 3px; }
+</style>
+</head>
+<body>
+<h1>Jogo da Cobra</h1>
+<p>Pontos: <b id="pontos">0</b> · Recorde: <b id="recorde">0</b></p>
+<canvas id="tela" width="800" height="800" role="img" aria-label="Tabuleiro do jogo da cobra"></canvas>
+<p id="msg" role="status">Setas, WASD ou deslizar o dedo. Espaço faz pausa.</p>
+<button id="botao">Jogar</button>
+<script>
+const N = 20, C = 40, $ = id => document.getElementById(id), g = $('tela').getContext('2d');
+const DIRS = { ArrowUp: [0,-1], ArrowDown: [0,1], ArrowLeft: [-1,0], ArrowRight: [1,0],
+               KeyW: [0,-1], KeyS: [0,1], KeyA: [-1,0], KeyD: [1,0] };
+let cobra, dir, fila, comida, pontos, timer, vivo = false, recorde = 0;
+try { recorde = +localStorage.recordeCobra || 0; } catch {}
+
+const igual = (a, b) => a[0] === b[0] && a[1] === b[1];
+
+// Devolve a cobra seguinte, ou null se bater.
+function avancar(cobra, [dx, dy], comida) {
+  const cabeca = [cobra[0][0] + dx, cobra[0][1] + dy];
+  const corpo = igual(cabeca, comida) ? cobra : cobra.slice(0, -1);
+  const fora = cabeca.some(v => v < 0 || v >= N);
+  return fora || corpo.some(p => igual(p, cabeca)) ? null : [cabeca, ...corpo];
+}
+console.assert(avancar([[0,0]], [-1,0], [5,5]) === null, 'parede');
+console.assert(avancar([[1,1],[2,1]], [-1,0], [0,1]).length === 3, 'comer faz crescer');
+console.assert(avancar([[1,1],[1,2],[2,2],[2,1]], [1,0], [9,9]) !== null, 'a cauda sai da frente');
+console.assert(avancar([[1,1],[1,2],[2,2],[2,1],[3,1]], [1,0], [9,9]) === null, 'corpo');
+
+function novaComida() {
+  const livres = [];
+  for (let x = 0; x < N; x++) for (let y = 0; y < N; y++)
+    if (!cobra.some(p => igual(p, [x, y]))) livres.push([x, y]);
+  return livres[Math.random() * livres.length | 0];
+}
+function reiniciar() {
+  cobra = [[8,10],[7,10],[6,10]]; dir = [1,0]; fila = []; pontos = 0; comida = [14,10];
+}
+function desenhar() {
+  for (let x = 0; x < N; x++) for (let y = 0; y < N; y++) {
+    g.fillStyle = (x + y) % 2 ? '#1b3a2e' : '#1f4234';
+    g.fillRect(x * C, y * C, C, C);
+  }
+  if (comida) {
+    g.fillStyle = '#f0563f';
+    g.beginPath(); g.arc((comida[0] + .5) * C, (comida[1] + .5) * C, C * .38, 0, 7); g.fill();
+  }
+  cobra.forEach(([x, y], i) => {
+    g.fillStyle = i ? '#8fd14f' : '#d3f36b';
+    g.beginPath(); g.roundRect(x * C + 2, y * C + 2, C - 4, C - 4, 10); g.fill();
+  });
+  const [x, y] = cobra[0];
+  g.fillStyle = '#10231c';
+  for (const s of [-1, 1]) {
+    g.beginPath();
+    g.arc((x + .5 + dir[0] * .15 + dir[1] * s * .2) * C, (y + .5 + dir[1] * .15 + dir[0] * s * .2) * C, 4, 0, 7);
+    g.fill();
+  }
+  $('pontos').textContent = pontos; $('recorde').textContent = recorde;
+}
+function parar(texto, botao) {
+  clearTimeout(timer); timer = null;
+  $('msg').textContent = texto; $('botao').textContent = botao;
+}
+function fim(texto) { vivo = false; parar(texto, 'Jogar outra vez'); }
+function passo() {
+  dir = fila.shift() || dir;
+  const nova = avancar(cobra, dir, comida);
+  if (!nova) return fim(`Bateste! Fizeste ${pontos} ponto${pontos === 1 ? '' : 's'}.`);
+  const comeu = nova.length > cobra.length;
+  cobra = nova;
+  if (comeu) {
+    pontos++;
+    if (pontos > recorde) { recorde = pontos; try { localStorage.recordeCobra = recorde; } catch {} }
+    comida = novaComida();
+  }
+  desenhar();
+  if (!comida) return fim('Encheste o tabuleiro. Ganhaste!');
+  timer = setTimeout(passo, Math.max(65, 140 - pontos * 3));
+}
+function alternar() {
+  if (timer) return parar('Em pausa.', 'Continuar');
+  if (!vivo) { reiniciar(); vivo = true; desenhar(); }
+  $('msg').textContent = 'Setas, WASD ou deslizar o dedo. Espaço faz pausa.';
+  $('botao').textContent = 'Pausa';
+  timer = setTimeout(passo, 140);
+}
+function virar(d) {
+  const ultima = fila.at(-1) || dir;
+  if (timer && fila.length < 2 && d[0] * ultima[0] + d[1] * ultima[1] === 0) fila.push(d);
+}
+
+$('botao').onclick = alternar;
+addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) alternar(); }
+  else if (DIRS[e.code]) { e.preventDefault(); if (!timer && !vivo && !e.repeat) alternar(); virar(DIRS[e.code]); }
+});
+// O Espaço já é tratado acima; evita o clique duplo quando o botão tem foco.
+$('botao').onkeyup = e => { if (e.code === 'Space') e.preventDefault(); };
+let toque;
+$('tela').onpointerdown = e => { toque = [e.clientX, e.clientY]; $('tela').setPointerCapture(e.pointerId); };
+$('tela').onpointermove = e => {
+  if (!toque) return;
+  const dx = e.clientX - toque[0], dy = e.clientY - toque[1];
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
+  virar(Math.abs(dx) > Math.abs(dy) ? [Math.sign(dx), 0] : [0, Math.sign(dy)]);
+  toque = [e.clientX, e.clientY];
+};
+$('tela').onpointerup = $('tela').onpointercancel = () => toque = null;
+document.onvisibilitychange = () => { if (document.hidden && timer) alternar(); };
+
+reiniciar(); desenhar();
+</script>
+</body>
+</html>
